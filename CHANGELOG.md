@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 — 2026-12-10
 
 - **A plain 403 can count as a refusal** (#2). Some providers not behind Cloudflare refuse an
   exit address with HTTP 403 on `player_api.php`, even for a valid account, so the watcher never
