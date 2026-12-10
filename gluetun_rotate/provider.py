@@ -39,12 +39,13 @@ class Probe:
     detail: str = ""
     reset: bool = False
     count_resets: bool = False
+    count_403: bool = False
 
     @property
     def refused(self) -> bool:
         if self.status is None:
             return self.reset and self.count_resets
-        return self.status in REFUSED_STATUSES
+        return self.status in REFUSED_STATUSES or (self.status == 403 and self.count_403)
 
     def describe(self) -> str:
         if self.status is None and self.reset:
@@ -55,7 +56,10 @@ class Probe:
 
 
 def probe(
-    account: Account, timeout: float = PROBE_TIMEOUT_SECONDS, count_resets: bool = False
+    account: Account,
+    timeout: float = PROBE_TIMEOUT_SECONDS,
+    count_resets: bool = False,
+    count_403: bool = False,
 ) -> Probe:
     headers = {"User-Agent": account.user_agent} if account.user_agent else {}
     try:
@@ -68,7 +72,12 @@ def probe(
             reset=error.reset,
             count_resets=count_resets,
         )
-    return Probe(account=account.name, status=response.status, count_resets=count_resets)
+    return Probe(
+        account=account.name,
+        status=response.status,
+        count_resets=count_resets,
+        count_403=count_403,
+    )
 
 
 @dataclass(frozen=True)

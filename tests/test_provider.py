@@ -94,6 +94,26 @@ def test_a_cloudflare_refusal_counts_with_or_without_resets(monkeypatch):
     monkeypatch.setattr(provider, "fetch", lambda url, **_: Response(status=520, body=b""))
     assert probe(ACCOUNT).refused is True
     assert probe(ACCOUNT, count_resets=True).refused is True
+    assert probe(ACCOUNT, count_403=True).refused is True
+
+
+def test_a_plain_403_counts_only_when_403s_are_counted(monkeypatch):
+    monkeypatch.setattr(provider, "fetch", lambda url, **_: Response(status=403, body=b""))
+    assert probe(ACCOUNT).refused is False
+    assert probe(ACCOUNT, count_resets=True).refused is False
+    counted = probe(ACCOUNT, count_403=True)
+    assert counted.refused is True
+    assert counted.describe() == "Miglior IPTV: HTTP 403"
+
+
+@pytest.mark.parametrize("status", [200, 401, 404, 502, 503, 507, 509])
+def test_counting_403s_leaves_every_other_answer_as_it_was(status):
+    assert Probe(account="x", status=status, count_403=True).refused is False
+
+
+def test_counting_403s_does_not_count_a_reset(monkeypatch):
+    monkeypatch.setattr(provider, "fetch", resetting(ConnectionResetError(104, "reset by peer")))
+    assert probe(ACCOUNT, count_403=True).refused is False
 
 
 @pytest.mark.parametrize(

@@ -18,6 +18,11 @@ Decisions, traps and the release routine. What the plugin does for a user is in 
   streams, so it costs no connection; and it feeds the same two-round streak as a 520, so one
   reset in passing never rotates, and the cooldown, the hourly limit and the viewer hold bound
   the cost of a provider that resets everyone.
+- **A plain 403 on the probe counts only when the operator turns it on** (`count_403`, 0.7.0,
+  PilaScat/gluetun-rotate#2). An Xtream Codes provider not behind Cloudflare answered a blocked
+  exit address with 403 on `player_api.php`, with a valid login. Opt-in for the same reason as
+  resets, and because an expired or banned account can answer 403 too. Probe only: a 403 on a
+  stream stays recorded, and rotates only behind the block page.
 - **The rotation is Gluetun's `PUT /v1/vpn/status`** stopped then running, never a container
   restart. Tried live on 14 September 2026: 3.4 s, a new address. That address was refused; the
   watcher saw two 520 rounds and rotated again on its own, 3.5 minutes after the bad address.

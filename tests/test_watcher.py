@@ -344,6 +344,44 @@ def test_the_start_says_whether_resets_are_counted(tmp_path: Path):
         assert journal.read()[0]["count_resets"] is counted
 
 
+def forbidding_provider(monkeypatch) -> None:
+    monkeypatch.setattr(provider, "fetch", lambda url, **_: Response(status=403, body=b""))
+
+
+def test_two_403_rounds_rotate_when_403s_are_counted(monkeypatch, tmp_path: Path):
+    forbidding_provider(monkeypatch)
+    gluetun = FakeGluetun()
+    journal = Journal(tmp_path / "journal.jsonl", 200)
+    watcher = Watcher(FakeDispatcharr(), gluetun, journal, count_403=True)
+    ticks(watcher, 1)
+    assert gluetun.rotations == 0
+    ticks(watcher, 1, start=120.0)
+    assert gluetun.rotations == 1
+    refused = [row for row in journal.read() if row["event"] == "refused"]
+    assert refused[0]["probes"] == ["Miglior IPTV: HTTP 403"]
+
+
+def test_a_403_never_rotates_unless_403s_are_counted(monkeypatch, tmp_path: Path):
+    forbidding_provider(monkeypatch)
+    gluetun = FakeGluetun()
+    journal = Journal(tmp_path / "journal.jsonl", 200)
+    watcher = Watcher(FakeDispatcharr(), gluetun, journal, count_resets=True)
+    ticks(watcher, 5)
+    assert gluetun.rotations == 0
+    assert "refused" not in events(journal)
+
+
+def test_the_start_says_whether_403s_are_counted(tmp_path: Path):
+    for counted in (False, True):
+        journal = Journal(tmp_path / f"journal-{counted}.jsonl", 200)
+        watcher = Watcher(
+            FakeDispatcharr(), FakeGluetun(), journal, prober=Answers(200), count_403=counted
+        )
+        watcher.stop()
+        watcher.run()
+        assert journal.read()[0]["count_403"] is counted
+
+
 WATCHING = Streaming(
     channel=UNO,
     name="Sky | Sport Uno",

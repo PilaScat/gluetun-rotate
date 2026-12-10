@@ -58,6 +58,7 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dispatcharr-log", default=DEFAULT_DISPATCHARR_LOG)
     parser.add_argument("--journal", required=True)
     parser.add_argument("--count-resets", action="store_true")
+    parser.add_argument("--count-403", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -76,12 +77,14 @@ class Watcher:
         stream_log: Tailer | None = None,
         checker: Callable[[str, str], SourceCheck] = check_source,
         count_resets: bool = False,
+        count_403: bool = False,
     ) -> None:
         self._dispatcharr = dispatcharr
         self._gluetun = gluetun
         self._journal = journal
-        self._prober = prober or partial(probe, count_resets=count_resets)
+        self._prober = prober or partial(probe, count_resets=count_resets, count_403=count_403)
         self._count_resets = count_resets
+        self._count_403 = count_403
         self._interval_seconds = interval_seconds
         self._refusals = max(refusals, 1)
         self._cooldown_seconds = cooldown_seconds
@@ -112,6 +115,7 @@ class Watcher:
             refusals=self._refusals,
             stream_log=self._stream_log_status(),
             count_resets=self._count_resets,
+            count_403=self._count_403,
         )
         while not self._stopping.is_set():
             self.tick_safely(time.monotonic())
@@ -339,6 +343,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         Journal(Path(options.journal), MAX_RECENT_EVENTS),
         stream_log=Tailer(Path(options.dispatcharr_log)),
         count_resets=options.count_resets,
+        count_403=options.count_403,
     )
     for name in ("SIGTERM", "SIGINT"):
         number = getattr(signal, name, None)

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **A plain 403 can count as a refusal** (#2). Some providers not behind Cloudflare refuse an
+  exit address with HTTP 403 on `player_api.php`, even for a valid account, so the watcher never
+  rotated for them. With the new **Count a plain 403 as a refusal** setting on, off by default,
+  that answer counts as a refused round, under the same two rounds in a row, cooldown, hourly
+  limit and wait for viewers. Ask reports it as refused too. A 403 on a stream is still only
+  recorded.
+
 ## 0.6.0 — 2026-11-17
 
 - **Needs Dispatcharr 0.34.0.** That version runs plugin actions in a background worker, where

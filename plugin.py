@@ -214,7 +214,10 @@ class Plugin:
         if not accounts:
             return {"status": "error", "message": "No active Xtream Codes account to ask."}
         count_resets = _as_flag(settings.get("count_resets"))
-        results = [probe(account, count_resets=count_resets) for account in accounts]
+        count_403 = _as_flag(settings.get("count_403"))
+        results = [
+            probe(account, count_resets=count_resets, count_403=count_403) for account in accounts
+        ]
         answers = "; ".join(result.describe() for result in results)
         verdict = (
             "The provider refuses this address."
@@ -322,6 +325,8 @@ class Plugin:
         ]
         if _as_flag(settings.get("count_resets")):
             arguments.append("--count-resets")
+        if _as_flag(settings.get("count_403")):
+            arguments.append("--count-403")
         return arguments
 
     def _start(self, settings: dict) -> None:
