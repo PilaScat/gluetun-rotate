@@ -29,7 +29,17 @@ from .constants import (
 from .forbidden import Streaming, count_forbidden, describe, feed_of, is_masked, refused_urls
 from .gluetun import Gluetun, Rotation
 from .journal import Journal
-from .provider import Account, Dispatcharr, Probe, SourceCheck, check_source, probe, unmasked
+from .provider import (
+    Account,
+    Dispatcharr,
+    Probe,
+    SourceCheck,
+    check_source,
+    one_refusal_is_enough,
+    probe,
+    refuses_the_address,
+    unmasked,
+)
 from .state import load, save
 from .tailer import Tailer
 from .viewers import describe_watched, from_the_provider, watched
@@ -59,6 +69,7 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--journal", required=True)
     parser.add_argument("--count-resets", action="store_true")
     parser.add_argument("--count-403", action="store_true")
+    parser.add_argument("--every-account", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -78,6 +89,7 @@ class Watcher:
         checker: Callable[[str, str], SourceCheck] = check_source,
         count_resets: bool = False,
         count_403: bool = False,
+        every_account: bool = False,
     ) -> None:
         self._dispatcharr = dispatcharr
         self._gluetun = gluetun
@@ -85,6 +97,8 @@ class Watcher:
         self._prober = prober or partial(probe, count_resets=count_resets, count_403=count_403)
         self._count_resets = count_resets
         self._count_403 = count_403
+        self._every_account = every_account
+        self._partly_refused: tuple[str, ...] = ()
         self._interval_seconds = interval_seconds
         self._refusals = max(refusals, 1)
         self._cooldown_seconds = cooldown_seconds
@@ -116,6 +130,7 @@ class Watcher:
             stream_log=self._stream_log_status(),
             count_resets=self._count_resets,
             count_403=self._count_403,
+            every_account=self._every_account,
         )
         while not self._stopping.is_set():
             self.tick_safely(time.monotonic())
@@ -137,20 +152,34 @@ class Watcher:
         if not accounts:
             return
         blocked = self._check_blocked(self._readable(refused_sources, accounts), accounts)
-        refused = [result for result in map(self._prober, accounts) if result.refused]
-        if refused:
+        results = list(map(self._prober, accounts))
+        refused = [result for result in results if result.refused]
+        if refuses_the_address(results, self._every_account):
+            self._partly_refused = ()
             self._streak += 1
             self._journal.write(
                 "refused", streak=self._streak, probes=[result.describe() for result in refused]
             )
         else:
+            self._note_partly_refused(refused)
             if self._streak >= self._refusals:
                 self._journal.write("accepted", after_refusals=self._streak)
             self._streak = 0
         if self._streak >= self._refusals:
             self._rotate(now, cause="refused")
-        elif blocked:
+        elif blocked and one_refusal_is_enough(len(accounts), self._every_account):
             self._rotate(now, cause="blocked")
+
+    def _note_partly_refused(self, refused: list[Probe]) -> None:
+        accounts = tuple(sorted(result.account for result in refused))
+        if accounts and accounts != self._partly_refused:
+            self._journal.write(
+                "refused",
+                streak=0,
+                partial=True,
+                probes=[result.describe() for result in refused],
+            )
+        self._partly_refused = accounts
 
     def _check_blocked(self, refused_sources: list[str], accounts: list[Account]) -> bool:
         agent = accounts[0].user_agent
@@ -344,6 +373,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         stream_log=Tailer(Path(options.dispatcharr_log)),
         count_resets=options.count_resets,
         count_403=options.count_403,
+        every_account=options.every_account,
     )
     for name in ("SIGTERM", "SIGINT"):
         number = getattr(signal, name, None)

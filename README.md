@@ -51,6 +51,7 @@ Dispatcharr does: it comes back by itself within about half a minute of a restar
 | Gluetun URL | Gluetun's control server as Dispatcharr sees it. The default fits a shared network namespace |
 | Count a reset connection as a refusal | Off by default. On, a `player_api.php` that resets or refuses the connection counts as a refused round, like a 520. For a provider that is not behind Cloudflare and blocks an exit address that way |
 | Count a plain 403 as a refusal | Off by default. On, a `player_api.php` that answers 403 counts as a refused round, like a 520. For a provider that is not behind Cloudflare and blocks an exit address that way |
+| Rotate only when every account refuses | Off by default. On, with more than one Xtream Codes account, a round counts as refused only when all of them refuse, and a source behind the block page no longer rotates on its own. For channels that can fall back to a stream of another account |
 
 ## Actions
 
@@ -96,6 +97,13 @@ exit address with HTTP 403 on `player_api.php`, even for a valid account. With *
 Only the probe is read this way: a 403 on a stream is still only recorded. It is off by default,
 because an expired or banned account can answer 403 too, and the tunnel would then rotate up to
 the hourly limit for nothing.
+
+**A rotation can wait for every account** (opt-in). A channel with streams from more than one
+account falls back to an account that still answers, and a rotation would drop it. With
+**Rotate only when every account refuses** on, a round counts as refused only when every account
+refuses, and a source behind the block page is recorded but no longer rotates on its own. While
+only some accounts refuse, the journal records `refused` with `partial: true`, once each time
+the set of refusing accounts changes. With one account it changes nothing.
 
 Gluetun picks a server at random among those its filters allow each time the tunnel
 starts, which is what makes this work. A filter narrowed to one server leaves nowhere to go.

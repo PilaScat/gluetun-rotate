@@ -55,6 +55,17 @@ class Probe:
         return f"{self.account}: HTTP {self.status}"
 
 
+def one_refusal_is_enough(accounts: int, every_account: bool) -> bool:
+    return not every_account or accounts <= 1
+
+
+def refuses_the_address(results: Sequence[Probe], every_account: bool = False) -> bool:
+    refused = sum(1 for result in results if result.refused)
+    if not refused:
+        return False
+    return one_refusal_is_enough(len(results), every_account) or refused == len(results)
+
+
 def probe(
     account: Account,
     timeout: float = PROBE_TIMEOUT_SECONDS,

@@ -23,6 +23,13 @@ Decisions, traps and the release routine. What the plugin does for a user is in 
   exit address with 403 on `player_api.php`, with a valid login. Opt-in for the same reason as
   resets, and because an expired or banned account can answer 403 too. Probe only: a 403 on a
   stream stays recorded, and rotates only behind the block page.
+- **Waiting for every account is opt-in** (`every_account`, 0.7.0, asked for in
+  PilaScat/gluetun-rotate#2 and chosen by the operator on 10 December 2026). By default one
+  refusing account is enough. With it on and more than one account, a round is refused only
+  when all of them refuse, and the block page alone no longer rotates, because the channels can
+  fall back to another account. The rule is one function, `provider.refuses_the_address`,
+  shared by the watcher and Ask. A partial refusal is journalled once per set of refusing
+  accounts, like a held-back rotation.
 - **The rotation is Gluetun's `PUT /v1/vpn/status`** stopped then running, never a container
   restart. Tried live on 14 September 2026: 3.4 s, a new address. That address was refused; the
   watcher saw two 520 rounds and rotated again on its own, 3.5 minutes after the bad address.

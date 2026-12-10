@@ -8,6 +8,12 @@
   that answer counts as a refused round, under the same two rounds in a row, cooldown, hourly
   limit and wait for viewers. Ask reports it as refused too. A 403 on a stream is still only
   recorded.
+- **A rotation can wait for every account** (#2). With the new **Rotate only when every account
+  refuses** setting on, off by default, and more than one Xtream Codes account, a round counts as
+  refused only when all of them refuse, and a source behind the block page no longer rotates on
+  its own: channels with streams from another account keep playing from it. Ask gives the same
+  verdict, and the journal records a partial refusal once each time it changes. With one account
+  nothing changes.
 
 ## 0.6.0 — 2026-11-17
 

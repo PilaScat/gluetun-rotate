@@ -13,7 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_NAME = "_dispatcharr_plugin_gluetun_rotate"
 
 ALLOWED_FIELD_TYPES = {"boolean", "number", "string", "text", "select", "info"}
-OPT_IN_FLAGS = {"count_resets": "--count-resets", "count_403": "--count-403"}
+OPT_IN_FLAGS = {
+    "count_resets": "--count-resets",
+    "count_403": "--count-403",
+    "every_account": "--every-account",
+}
 PLUGIN_HOOK_EVENTS = {
     "channel_start",
     "channel_stop",
@@ -274,6 +278,45 @@ def test_the_watcher_gets_no_opt_in_flag_unless_asked(loaded_module, setting, va
 def test_the_watcher_gets_an_opt_in_flag_when_asked(loaded_module, setting, value):
     arguments = loaded_module.Plugin()._arguments({setting: value})
     assert arguments.count(OPT_IN_FLAGS[setting]) == 1
+
+
+def _ask(loaded_module, monkeypatch, statuses: dict[str, int], every_account: bool) -> dict:
+    accounts = [types.SimpleNamespace(name=name) for name in statuses]
+    provider = sys.modules[f"{PACKAGE_NAME}.gluetun_rotate.provider"]
+
+    class Accounts:
+        def __init__(self, *_a: object) -> None:
+            pass
+
+        def accounts(self) -> list:
+            return accounts
+
+    def answer(account, **_k):
+        return provider.Probe(account=account.name, status=statuses[account.name])
+
+    monkeypatch.setattr(loaded_module, "Dispatcharr", Accounts)
+    monkeypatch.setattr(loaded_module, "probe", answer)
+    settings = {"api_key": "k", "every_account": every_account}
+    return loaded_module.Plugin().run("test", {}, {"settings": settings})
+
+
+@pytest.mark.parametrize(
+    ("statuses", "every_account", "refused", "verdict"),
+    [
+        ({"A": 520, "B": 200}, False, True, "The provider refuses this address."),
+        ({"A": 520, "B": 200}, True, False, "Only some accounts refuse this address"),
+        ({"A": 520, "B": 521}, True, True, "The provider refuses this address."),
+        ({"A": 520}, True, True, "The provider refuses this address."),
+        ({"A": 200, "B": 200}, True, False, "The provider accepts this address."),
+    ],
+)
+def test_ask_gives_the_verdict_the_watcher_would(
+    loaded_module, isolated_runtime, monkeypatch, statuses, every_account, refused, verdict
+):
+    result = _ask(loaded_module, monkeypatch, statuses, every_account)
+    assert result["status"] == "ok"
+    assert result["refused"] is refused
+    assert result["message"].startswith(verdict)
 
 
 VALID_SETTINGS = {"api_key": "k", "gluetun_api_key": "g"}

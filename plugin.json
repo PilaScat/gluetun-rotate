@@ -49,6 +49,13 @@
       "type": "boolean",
       "default": false,
       "help_text": "For a provider not behind Cloudflare that refuses an exit address with HTTP 403 on player_api.php. Off by default: an expired or banned account can answer 403 too, and the tunnel would then move up to 3 times an hour for nothing."
+    },
+    {
+      "id": "every_account",
+      "label": "Rotate only when every account refuses",
+      "type": "boolean",
+      "default": false,
+      "help_text": "With more than one Xtream Codes account, the tunnel moves only when all of them refuse the exit address, and a source behind the block page no longer moves it on its own. For channels that can fall back to a stream of another account."
     }
   ],
   "actions": [

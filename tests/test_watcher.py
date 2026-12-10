@@ -382,6 +382,112 @@ def test_the_start_says_whether_403s_are_counted(tmp_path: Path):
         assert journal.read()[0]["count_403"] is counted
 
 
+BACKUP = Account(
+    name="Backup",
+    server_url="http://backup.example/",
+    username="u2",
+    password="p2",
+    user_agent="VLC",
+)
+
+
+class ByAccount:
+    def __init__(self, statuses: dict[str, int]) -> None:
+        self.statuses = statuses
+
+    def __call__(self, account: Account) -> Probe:
+        return Probe(account=account.name, status=self.statuses[account.name])
+
+
+def two_accounts(
+    tmp_path: Path, prober: ByAccount, every_account: bool = True
+) -> tuple[Watcher, FakeGluetun, Journal]:
+    gluetun = FakeGluetun()
+    journal = Journal(tmp_path / "journal.jsonl", 200)
+    watcher = Watcher(
+        FakeDispatcharr(accounts=[ACCOUNT, BACKUP]),
+        gluetun,
+        journal,
+        prober=prober,
+        every_account=every_account,
+    )
+    return watcher, gluetun, journal
+
+
+def refusals(journal: Journal) -> list[dict]:
+    return [row for row in journal.read() if row["event"] == "refused"]
+
+
+def test_one_account_of_two_refusing_does_not_rotate_with_every_account(tmp_path: Path):
+    prober = ByAccount({ACCOUNT.name: 520, BACKUP.name: 200})
+    watcher, gluetun, journal = two_accounts(tmp_path, prober)
+    ticks(watcher, 5)
+    assert gluetun.rotations == 0
+    assert refusals(journal) == [
+        {
+            "at": refusals(journal)[0]["at"],
+            "event": "refused",
+            "streak": 0,
+            "partial": True,
+            "probes": ["Miglior IPTV: HTTP 520"],
+        }
+    ]
+
+
+def test_a_partial_refusal_is_written_again_only_when_it_changes(tmp_path: Path):
+    prober = ByAccount({ACCOUNT.name: 520, BACKUP.name: 200})
+    watcher, _gluetun, journal = two_accounts(tmp_path, prober)
+    now = ticks(watcher, 3)
+    prober.statuses = {ACCOUNT.name: 200, BACKUP.name: 520}
+    now = ticks(watcher, 3, start=now)
+    prober.statuses = {ACCOUNT.name: 200, BACKUP.name: 200}
+    now = ticks(watcher, 1, start=now)
+    prober.statuses = {ACCOUNT.name: 520, BACKUP.name: 200}
+    ticks(watcher, 3, start=now)
+    assert [row["probes"] for row in refusals(journal)] == [
+        ["Miglior IPTV: HTTP 520"],
+        ["Backup: HTTP 520"],
+        ["Miglior IPTV: HTTP 520"],
+    ]
+
+
+def test_every_account_refusing_rotates_with_every_account(tmp_path: Path):
+    prober = ByAccount({ACCOUNT.name: 520, BACKUP.name: 521})
+    watcher, gluetun, journal = two_accounts(tmp_path, prober)
+    ticks(watcher, 2)
+    assert gluetun.rotations == 1
+    assert [row["streak"] for row in refusals(journal)] == [1, 2]
+    assert not any(row.get("partial") for row in refusals(journal))
+
+
+def test_one_refusing_account_is_enough_without_every_account(tmp_path: Path):
+    prober = ByAccount({ACCOUNT.name: 520, BACKUP.name: 200})
+    watcher, gluetun, _ = two_accounts(tmp_path, prober, every_account=False)
+    ticks(watcher, 2)
+    assert gluetun.rotations == 1
+
+
+def test_every_account_changes_nothing_with_one_account(tmp_path: Path):
+    gluetun = FakeGluetun()
+    journal = Journal(tmp_path / "journal.jsonl", 200)
+    watcher = Watcher(
+        FakeDispatcharr(), gluetun, journal, prober=Answers(520, 520, 200), every_account=True
+    )
+    ticks(watcher, 2)
+    assert gluetun.rotations == 1
+
+
+def test_the_start_says_whether_every_account_must_refuse(tmp_path: Path):
+    for every in (False, True):
+        journal = Journal(tmp_path / f"journal-{every}.jsonl", 200)
+        watcher = Watcher(
+            FakeDispatcharr(), FakeGluetun(), journal, prober=Answers(200), every_account=every
+        )
+        watcher.stop()
+        watcher.run()
+        assert journal.read()[0]["every_account"] is every
+
+
 WATCHING = Streaming(
     channel=UNO,
     name="Sky | Sport Uno",
@@ -461,7 +567,10 @@ class Checks:
 
 
 def with_refusal(
-    tmp_path: Path, checks: Checks, dispatcharr: FakeDispatcharr | None = None
+    tmp_path: Path,
+    checks: Checks,
+    dispatcharr: FakeDispatcharr | None = None,
+    every_account: bool = False,
 ) -> tuple[Watcher, FakeGluetun, Journal]:
     log = tmp_path / "dispatcharr.log"
     log.write_text("before the watcher\n", encoding="utf-8")
@@ -474,6 +583,7 @@ def with_refusal(
         prober=Answers(200),
         stream_log=Tailer(log),
         checker=checks,
+        every_account=every_account,
     )
     watcher.tick(0.0)
     with log.open("a", encoding="utf-8") as handle:
@@ -494,6 +604,20 @@ def test_a_source_behind_the_block_page_rotates_in_one_round(tmp_path: Path):
     assert rows[-1]["event"] == "rotated"
     assert rows[-1]["cause"] == "blocked"
     assert "s3cret-pass" not in (tmp_path / "journal.jsonl").read_text(encoding="utf-8")
+
+
+def test_a_blocked_source_alone_does_not_rotate_two_accounts_with_every_account(tmp_path: Path):
+    dispatcharr = FakeDispatcharr(accounts=[ACCOUNT, BACKUP])
+    watcher, gluetun, journal = with_refusal(tmp_path, Checks(True), dispatcharr, True)
+    ticks(watcher, 3, start=120.0)
+    assert gluetun.rotations == 0
+    assert "blocked" in events(journal)
+
+
+def test_a_blocked_source_still_rotates_one_account_with_every_account(tmp_path: Path):
+    watcher, gluetun, _ = with_refusal(tmp_path, Checks(True, False), every_account=True)
+    watcher.tick(120.0)
+    assert gluetun.rotations == 1
 
 
 def test_a_403_that_is_not_the_block_page_does_not_rotate(tmp_path: Path):

@@ -29,7 +29,7 @@ try:
     )
     from .gluetun_rotate.gluetun import Gluetun
     from .gluetun_rotate.journal import Journal
-    from .gluetun_rotate.provider import Dispatcharr, probe
+    from .gluetun_rotate.provider import Dispatcharr, probe, refuses_the_address
     from .gluetun_rotate.web import ApiError
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -50,7 +50,7 @@ except ImportError:
     )
     from gluetun_rotate.gluetun import Gluetun
     from gluetun_rotate.journal import Journal
-    from gluetun_rotate.provider import Dispatcharr, probe
+    from gluetun_rotate.provider import Dispatcharr, probe, refuses_the_address
     from gluetun_rotate.web import ApiError
 
 logger = logging.getLogger(__name__)
@@ -219,17 +219,21 @@ class Plugin:
             probe(account, count_resets=count_resets, count_403=count_403) for account in accounts
         ]
         answers = "; ".join(result.describe() for result in results)
-        verdict = (
-            "The provider refuses this address."
-            if any(result.refused for result in results)
-            else "The provider accepts this address."
-        )
+        refused = refuses_the_address(results, _as_flag(settings.get("every_account")))
+        if refused:
+            verdict = "The provider refuses this address."
+        elif any(result.refused for result in results):
+            verdict = (
+                "Only some accounts refuse this address: the tunnel moves when all of them do."
+            )
+        else:
+            verdict = "The provider accepts this address."
         return {
             "status": "ok",
             "message": " ".join(
                 part for part in (verdict, answers + ".", self._exit_address(settings)) if part
             ),
-            "refused": any(result.refused for result in results),
+            "refused": refused,
         }
 
     def on_leader_acquired(self, context: dict) -> None:
@@ -327,6 +331,8 @@ class Plugin:
             arguments.append("--count-resets")
         if _as_flag(settings.get("count_403")):
             arguments.append("--count-403")
+        if _as_flag(settings.get("every_account")):
+            arguments.append("--every-account")
         return arguments
 
     def _start(self, settings: dict) -> None:
