@@ -30,6 +30,13 @@
       "help_text": "An API key from Gluetun's control server auth file, for a role allowed GET /v1/publicip/ip, GET /v1/vpn/status and PUT /v1/vpn/status."
     },
     {
+      "id": "api_url",
+      "label": "Dispatcharr URL",
+      "type": "string",
+      "default": "http://127.0.0.1:9191",
+      "help_text": "Dispatcharr as seen from inside its own container. Change it only if DISPATCHARR_PORT was changed."
+    },
+    {
       "id": "gluetun_url",
       "label": "Gluetun URL",
       "type": "string",

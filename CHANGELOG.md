@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **The Dispatcharr URL is a setting** (PilaScat/gluetun-rotate#3). The plugin always called
+  Dispatcharr on port 9191, so it could not reach one listening on another port. The new
+  **Dispatcharr URL** setting is `http://127.0.0.1:9191` by default; nothing changes for
+  installs that keep it.
+
 ## 0.7.0 — 2026-12-10
 
 - **A plain 403 can count as a refusal** (#2). Some providers not behind Cloudflare refuse an
