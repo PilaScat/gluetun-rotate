@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — 2026-12-31
 
 - **The Dispatcharr URL is a setting** (PilaScat/gluetun-rotate#3). The plugin always called
   Dispatcharr on port 9191, so it could not reach one listening on another port. The new
