@@ -246,7 +246,7 @@ def test_applying_without_the_gluetun_key_says_so(loaded_module, isolated_runtim
 
 def test_settings_read_by_the_code_are_declared_in_the_manifest(manifest):
     declared = {field["id"] for field in manifest["fields"]}
-    assert {"api_key", "gluetun_api_key", "gluetun_url", *OPT_IN_FLAGS} <= declared
+    assert {"api_key", "gluetun_api_key", "api_url", "gluetun_url", *OPT_IN_FLAGS} <= declared
 
 
 def test_the_keys_reach_the_watcher_through_its_environment_not_its_command_line(
@@ -257,6 +257,26 @@ def test_the_keys_reach_the_watcher_through_its_environment_not_its_command_line
     assert "dispatcharr-secret" not in arguments
     assert "gluetun-secret" not in arguments
     assert arguments[arguments.index("--gluetun-url") + 1] == "http://127.0.0.1:8000"
+
+
+def test_the_dispatcharr_url_setting_starts_at_the_standard_port(loaded_module, manifest):
+    field = next(field for field in manifest["fields"] if field["id"] == "api_url")
+    assert field["type"] == "string"
+    assert field["default"] == loaded_module.DEFAULT_API_URL == "http://127.0.0.1:9191"
+
+
+@pytest.mark.parametrize(
+    ("settings", "url"),
+    [
+        ({}, "http://127.0.0.1:9191"),
+        ({"api_url": None}, "http://127.0.0.1:9191"),
+        ({"api_url": "  "}, "http://127.0.0.1:9191"),
+        ({"api_url": " http://127.0.0.1:9292 "}, "http://127.0.0.1:9292"),
+    ],
+)
+def test_the_watcher_gets_the_dispatcharr_url_of_the_settings(loaded_module, settings, url):
+    arguments = loaded_module.Plugin()._arguments(settings)
+    assert arguments[arguments.index("--api-url") + 1] == url
 
 
 @pytest.mark.parametrize("setting", OPT_IN_FLAGS)
@@ -317,6 +337,24 @@ def test_ask_gives_the_verdict_the_watcher_would(
     assert result["status"] == "ok"
     assert result["refused"] is refused
     assert result["message"].startswith(verdict)
+
+
+def test_ask_reads_the_accounts_from_the_dispatcharr_url_of_the_settings(
+    loaded_module, isolated_runtime, monkeypatch
+):
+    asked: list[str] = []
+
+    class Accounts:
+        def __init__(self, url: str, _key: str) -> None:
+            asked.append(url)
+
+        def accounts(self) -> list:
+            return []
+
+    monkeypatch.setattr(loaded_module, "Dispatcharr", Accounts)
+    settings = {"api_key": "k", "api_url": "http://127.0.0.1:9292"}
+    loaded_module.Plugin().run("test", {}, {"settings": settings})
+    assert asked == ["http://127.0.0.1:9292"]
 
 
 VALID_SETTINGS = {"api_key": "k", "gluetun_api_key": "g"}

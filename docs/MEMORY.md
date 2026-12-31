@@ -30,6 +30,10 @@ Decisions, traps and the release routine. What the plugin does for a user is in 
   fall back to another account. The rule is one function, `provider.refuses_the_address`,
   shared by the watcher and Ask. A partial refusal is journalled once per set of refusing
   accounts, like a held-back rotation.
+- **The Dispatcharr URL is a setting** (`api_url`, 0.8.0, PilaScat/gluetun-rotate#3), with the
+  same id, label and default as Underfed's. Dispatcharr listens on `DISPATCHARR_PORT` inside its
+  container, 9191 unless changed; a published Docker port does not matter here. An empty field
+  means the default.
 - **The rotation is Gluetun's `PUT /v1/vpn/status`** stopped then running, never a container
   restart. Tried live on 14 September 2026: 3.4 s, a new address. That address was refused; the
   watcher saw two 520 rounds and rotated again on its own, 3.5 minutes after the bad address.

@@ -210,7 +210,7 @@ class Plugin:
         key = _as_text(settings.get("api_key"), "")
         if not key:
             return {"status": "error", "message": "A Dispatcharr API key is required."}
-        accounts = Dispatcharr(DEFAULT_API_URL, key).accounts()
+        accounts = Dispatcharr(self._api_url(settings), key).accounts()
         if not accounts:
             return {"status": "error", "message": "No active Xtream Codes account to ask."}
         count_resets = _as_flag(settings.get("count_resets"))
@@ -315,13 +315,16 @@ class Plugin:
             return f"Gluetun did not answer: {error}."
         return f"Exit address {address}." if address else ""
 
+    def _api_url(self, settings: dict) -> str:
+        return _as_text(settings.get("api_url"), DEFAULT_API_URL)
+
     def _gluetun_url(self, settings: dict) -> str:
         return _as_text(settings.get("gluetun_url"), DEFAULT_GLUETUN_URL)
 
     def _arguments(self, settings: dict) -> list[str]:
         arguments = [
             "--api-url",
-            DEFAULT_API_URL,
+            self._api_url(settings),
             "--gluetun-url",
             self._gluetun_url(settings),
             "--journal",
